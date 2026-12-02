@@ -143,6 +143,13 @@ input[type=text]{box-sizing:border-box;border:0;font-family:inherit;font-weight:
 #flow b.last{color:#fff;background:linear-gradient(#ffc94a,#ff9a1c);border:2px solid var(--orb);padding:0 11px 1px;border-radius:9px;text-shadow:0 2px 0 #b65a00;box-shadow:inset 0 2px 0 rgba(255,255,255,.55)}
 #flow i{width:0;height:0;border:7px solid transparent;border-left:10px solid #ffab1f;margin:0 3px 0 12px}
 #flow span{font-size:17px;color:var(--ink2);margin-left:7px}
+#flow input.stg{box-sizing:border-box;height:38px;padding:0 6px;font:inherit;font-size:26px;text-align:center;color:var(--ink);background:#fff;border:2px dashed #8fb4e6;border-radius:9px;outline:none;cursor:text;-moz-appearance:textfield}
+#flow input.stg:hover{border-color:#ffab1f}
+#flow input.stg:focus{border-style:solid;border-color:#ffab1f;box-shadow:0 0 0 3px rgba(255,178,28,.35)}
+#flow input.stg::-webkit-inner-spin-button,#flow input.stg::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+#flow .stgTip{margin-left:auto;font-family:'Pretendard','Malgun Gothic',sans-serif;font-weight:600;font-size:12px;color:var(--mute)}
+#flow .stgAuto{margin-left:auto;appearance:none;cursor:pointer;font-family:'Pretendard','Malgun Gothic',sans-serif;font-weight:700;font-size:13px;color:var(--ink2);background:#eef4fc;border:2px solid #b9d2f2;border-radius:8px;padding:4px 10px}
+#flow .stgAuto:hover{border-color:#ffab1f;color:var(--ink)}
 #flow em{font-size:16px}
 #flow2{font-family:'Pretendard','Malgun Gothic',sans-serif;font-weight:600;font-size:13px;line-height:16px;color:var(--mute);margin-top:8px;min-height:16px}
 /* 큰 단추 */
@@ -625,6 +632,12 @@ function tryStages(N, W, R) { // N명에서 W명까지 R번에 걸쳐 줄이는 
   t.push(W); return t;
 }
 function computeStages(N, W, Rmax) { for (let R = Math.max(1, Rmax); R >= 1; R--) { const t = tryStages(N, W, R); if (t) return t; } return [W]; }
+function planStages(N, W, Rmax) { /* 자동 계획에 진행자가 적은 중간 인원(판 수별로 저장)을 덮어쓴다. 판마다 최소 한 명은 떨어지도록 범위를 맞춘다 */
+  const st = computeStages(N, W, Rmax), ov = G.stOv && G.stOv[st.length]; if (!ov || st.length < 2) return st;
+  const out = st.slice(); let prev = N;
+  for (let i = 0; i < st.length - 1; i++) { const v = Number.isFinite(ov[i]) ? ov[i] : st[i]; out[i] = clamp(Math.round(v), W + (st.length - 1 - i), prev - 1); prev = out[i]; }
+  return out;
+}
 
 /* ── 세계 만들기 ──────────────────────────────────────── */
 const G = {
@@ -807,7 +820,7 @@ function pickMaps() { const s = MAP_ORDER.filter(k => G.maps[k]); return s.lengt
 function roundCap(N) { return N > 100 ? 4 : N > 30 ? 3 : N > 8 ? 2 : 1; }
 function buildWorld() {
   G.moreMobs = true;   // 맵 분위기에 맞는 몬스터를 더 놓는다(몬스터 싸움이 기본이 되면서 늘 켜짐)
-  const N = G.entrants.length, sel = pickMaps(), outs = computeStages(N, G.W, Math.min(sel.length, roundCap(N))), types = sel.slice(sel.length - outs.length);
+  const N = G.entrants.length, sel = pickMaps(), outs = planStages(N, G.W, Math.min(sel.length, roundCap(N))), types = sel.slice(sel.length - outs.length);
   G.rounds = []; let prevEnd = 0, nIn = N;
   outs.forEach((nOut, i) => {
     const tpl = TPL[types[i]];
@@ -2662,14 +2675,14 @@ function drawWinGrid(t, wn) { // 당첨자가 많을 때(11명 이상): 여러 �
 const AV_ORDER = (() => { const r = mulberry(20261118), a = A.av.map((_, i) => i); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; })();
 const STORE = 'creators-lucky-draw-v1';
 function saveState() { // 새로 고침해도 명단·설정·당첨 기록이 남도록 이 브라우저에 적어 둔다
-  try { localStorage.setItem(STORE, JSON.stringify({ names: $('#names').value, byNum: !!G.byNum, count: $('#count').disabled && G.numN ? G.numN : $('#count').value, winners: $('#winners').value, maps: G.maps, len: G.len, voice2: G.voice, vol: G.vol, hist: G.hist, fxv: 2, exAuto: !!G.exAuto, absent: G.absent, fx: G.fxOn })); } catch (e) {}
+  try { localStorage.setItem(STORE, JSON.stringify({ names: $('#names').value, byNum: !!G.byNum, count: $('#count').disabled && G.numN ? G.numN : $('#count').value, winners: $('#winners').value, maps: G.maps, len: G.len, voice2: G.voice, vol: G.vol, hist: G.hist, fxv: 2, exAuto: !!G.exAuto, absent: G.absent, fx: G.fxOn, stOv: G.stOv || null })); } catch (e) {}
 }
 function loadState() {
   try { const d = JSON.parse(localStorage.getItem(STORE) || 'null'); if (!d) return;
     if (typeof d.names === 'string') $('#names').value = d.names; G.byNum = !!d.byNum; if (d.count) $('#count').value = d.count; if (d.winners) $('#winners').value = d.winners;
     if (d.maps) for (const k of MAP_ORDER) if (k in d.maps) G.maps[k] = !!d.maps[k]; if (!MAP_ORDER.some(k => G.maps[k])) G.maps.F = true;
     if ([2, 4, 6].includes(d.len)) G.len = d.len; if (d.voice2) G.voice = d.voice2 === 'off' ? 'off' : 'cast'; if (typeof d.vol === 'number') G.vol = d.vol; if (Array.isArray(d.hist)) G.hist = d.hist.slice(-200).map(h => typeof h === 'string' ? { n: h, p: '' } : h).filter(h => h && h.n);
-    if (typeof d.exAuto === 'boolean') G.exAuto = d.exAuto; if (Array.isArray(d.absent)) G.absent = d.absent.slice(-200); if (d.fx && typeof d.fx === 'object') for (const f of FXLIST) if (typeof d.fx[f[0]] === 'boolean' && !(f[0] === 'grav' && d.fxv !== 2)) G.fxOn[f[0]] = d.fx[f[0]];   /* 무중력은 기본값이 바뀌어서 예전 저장값은 읽지 않는다 */   // 지금 있는 장치만 읽는다(없어진 장치의 옛 저장값은 버림)
+    if (typeof d.exAuto === 'boolean') G.exAuto = d.exAuto; if (Array.isArray(d.absent)) G.absent = d.absent.slice(-200); if (d.stOv && typeof d.stOv === 'object') G.stOv = d.stOv; if (d.fx && typeof d.fx === 'object') for (const f of FXLIST) if (typeof d.fx[f[0]] === 'boolean' && !(f[0] === 'grav' && d.fxv !== 2)) G.fxOn[f[0]] = d.fx[f[0]];   /* 무중력은 기본값이 바뀌어서 예전 저장값은 읽지 않는다 */   // 지금 있는 장치만 읽는다(없어진 장치의 옛 저장값은 버림)
   } catch (e) {}
 }
 function estimate(rounds) { const s = Math.round((rounds * (12 + { 2: 12, 4: 24, 6: 34 }[G.len]) + 10) / 10) * 10, m = Math.floor(s / 60), r = s % 60; return m ? (r ? `약 ${m}분 ${r}초` : `약 ${m}분`) : `약 ${r}초`; }
@@ -2690,12 +2703,14 @@ function readEntrants() {
   G.entrants = list;
   G.W = clamp(parseInt($('#winners').value) || 1, 1, Math.max(1, list.length - 1));   // 당첨 인원은 참가 인원 - 1 까지
   { const wi = $('#winners'); wi.max = String(Math.max(1, list.length - 1)); if (document.activeElement !== wi && wi.value !== String(G.W)) wi.value = String(G.W); }   // 입력 중이 아닐 때 넘친 값을 바로잡는다
-  const sel = pickMaps(), st = computeStages(list.length, G.W, Math.min(sel.length, roundCap(list.length))), used = sel.slice(sel.length - st.length), ex = all - list.length;
+  const sel = pickMaps(), st = planStages(list.length, G.W, Math.min(sel.length, roundCap(list.length))), used = sel.slice(sel.length - st.length), ex = all - list.length;
   // 명단 안내: 몇 명인지, 같은 이름이 있는지
   const dup = lines.length - new Set(lines).size;
   $('#ncount').textContent = raw.length ? `${raw.length}` : '';
   $('#nmHint').innerHTML = G.hintFlash && Date.now() < G.hintFlash.until && !G.byNum ? `<b class="flash">${G.hintFlash.text}</b>` : G.byNum ? '번호로 진행 중 · 「참가자 명단」 탭을 누르면 명단으로' : lines.length ? (dup ? `<em>같은 이름 ${dup}개</em> · 각자 따로 참가합니다` : '명단대로 진행 · 참가 인원은 자동으로 맞춰집니다') : '한 줄에 한 명 · 비워 두면 번호(1번, 2번…)로 진행';
-  $('#flow').innerHTML = list.length < 2 ? `<em>참가자가 2명 이상이어야 합니다${all - list.length ? ' (이미 뽑힌 ' + (all - list.length) + '명 제외 중)' : ''}</em>` : [list.length, ...st].map((v, i) => `<b${i === st.length ? ' class="last"' : ''}>${v}</b>`).join('<i></i>') + '<span>명</span>';
+  { const fl = $('#flow'), ovOn = !!(G.stOv && G.stOv[st.length]);   /* 가운데 숫자(중간 판 통과 인원)는 직접 고칠 수 있다 */
+    const html = list.length < 2 ? `<em>참가자가 2명 이상이어야 합니다${all - list.length ? ' (이미 뽑힌 ' + (all - list.length) + '명 제외 중)' : ''}</em>` : [list.length, ...st].map((v, i) => i > 0 && i < st.length ? `<input class="stg" type="number" inputmode="numeric" data-i="${i - 1}" data-n="${st.length}" value="${v}" title="이 판에서 통과할 인원 · 눌러서 바꾸기" style="width:${String(v).length * 17 + 30}px">` : `<b${i === st.length ? ' class="last"' : ''}>${v}</b>`).join('<i></i>') + '<span>명</span>' + (st.length > 1 ? (ovOn ? '<button class="stgAuto" type="button" title="중간 인원을 자동 계산으로 되돌리기">자동으로</button>' : '<small class="stgTip">가운데 숫자를 눌러 바꿀 수 있어요</small>') : '');
+    if (!(fl.contains(document.activeElement) && document.activeElement.classList.contains('stg')) && fl.dataset.h !== html) { fl.innerHTML = html; fl.dataset.h = html; } }
   $('#flow2').innerHTML = list.length < 2 ? '' : `${used.map(k => TPL[k].name).join(' → ')} · ${estimate(st.length)}` + (used.length < sel.length ? ` · <em>인원이 적어 ${used.length === 1 ? '단판' : used.length + '판'}으로 줄였습니다</em>` : '') + (ex ? ` · <em>이미 뽑힌 ${ex}명 제외</em>` : '') + (G.mode === 'last' ? ' · <em>버티기 모드(테스트)</em>' : '');
   document.querySelectorAll('#roundsSel button').forEach(b => b.classList.toggle('on', +b.dataset.v === sel.length));
   $('#mapHint').textContent = sel.length === 1 ? '이 맵에서 한 판으로 당첨자를 가립니다' : '켠 맵을 왼쪽부터 차례로 · 마지막 맵이 결승';
@@ -2908,6 +2923,11 @@ function boot() {
   G.hist = []; G.absent = []; G.exAuto = true; G.mode = 'race'; G.fxOn = Object.fromEntries(FXLIST.map(f => [f[0], f[3]])); G.voice = 'cast'; G.vol = 0.8; G.paused = false;
   loadState(); initGL(); fit(); addEventListener('resize', fit); addEventListener('orientationchange', () => setTimeout(fit, 120));
   $('#names').addEventListener('input', onSettings); $('#names').addEventListener('paste', () => { G.byNum = false; }); $('#count').addEventListener('input', onSettings); $('#winners').addEventListener('input', onSettings); $('#winners').addEventListener('blur', () => readEntrants());
+  $('#flow').addEventListener('change', e => { const el = e.target; if (!el.classList || !el.classList.contains('stg')) return; /* 중간 인원 직접 입력: 칸을 벗어나거나 Enter 때 확정 */
+    const n = +el.dataset.n, i = +el.dataset.i, v = parseInt(el.value); G.stOv = G.stOv || {}; const cur = (G.stOv[n] || []).slice(); cur[i] = Number.isFinite(v) ? v : null; G.stOv[n] = cur.some(Number.isFinite) ? cur : undefined; el.blur(); onSettings(); });
+  $('#flow').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.classList.contains('stg')) { e.preventDefault(); e.target.blur(); } e.stopPropagation(); });
+  $('#flow').addEventListener('focusout', () => setTimeout(() => readEntrants(), 0));
+  $('#flow').addEventListener('click', e => { if (e.target.classList.contains('stgAuto')) { if (G.stOv) delete G.stOv[e.target.closest('#flow').querySelector('.stg').dataset.n]; onSettings(); } });
   $('#start').addEventListener('click', startGame);
   // 인원 ±
   document.querySelectorAll('.stepper button').forEach(b => { // −/+ 단추: 한 번 누르면 1씩, 누르고 있으면 점점 빨리(늘 1씩)
